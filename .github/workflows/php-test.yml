@@ -1,0 +1,105 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: PHP tests
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - master
+      - stable*
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: php-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        nextcloud-version: ['33', '34', '35']
+        php-version: ['8.3', '8.4']
+
+    name: NC${{ matrix.nextcloud-version }} / PHP ${{ matrix.php-version }}
+
+    defaults:
+      run:
+        working-directory: nmc_marketing
+
+    env:
+      NEXTCLOUD_ROOT: ${{ github.workspace }}/server
+      XDEBUG_MODE: 'off'
+
+    steps:
+      - name: Checkout marketing app
+        uses: actions/checkout@v6
+        with:
+          path: nmc_marketing
+          persist-credentials: false
+
+      - name: Checkout Nextcloud ${{ matrix.nextcloud-version }}
+        uses: actions/checkout@v6
+        with:
+          repository: nextcloud/server
+          ref: stable${{ matrix.nextcloud-version }}
+          path: server
+          fetch-depth: 1
+          submodules: false
+          persist-credentials: false
+          sparse-checkout: |
+            lib/public
+            lib/private
+
+      - name: Set up PHP ${{ matrix.php-version }}
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php-version }}
+          extensions: dom, mbstring, xml, xmlwriter
+          coverage: none
+          tools: composer:v2
+
+      - name: Display environment
+        run: |
+          php --version
+          composer --version
+          echo "Nextcloud source: $NEXTCLOUD_ROOT"
+
+      - name: Install dependencies
+        run: |
+          composer install \
+            --prefer-dist \
+            --no-interaction \
+            --no-progress
+
+      - name: Check platform requirements
+        run: composer check-platform-reqs
+
+      - name: Security audit
+        run: composer audit
+
+      - name: Run PHP unit tests
+        run: |
+          composer test:unit -- \
+            --display-phpunit-notices \
+            --fail-on-phpunit-notice \
+            --fail-on-warning
+
+  summary:
+    runs-on: ubuntu-latest
+    needs: test
+    if: always()
+
+    name: php-test-summary
+
+    steps:
+      - name: Summary status
+        if: ${{ needs.test.result != 'success' }}
+        run: exit 1

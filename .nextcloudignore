@@ -1,0 +1,23 @@
+# Development source
+/src/
+
+# Tests and coverage
+/tests/
+/coverage/
+/.phpunit.cache/
+/.phpunit.result.cache
+
+# Development tools
+/Makefile
+/phpunit.xml
+/phpunit.integration.xml
+/eslint.config.mjs
+/.php-cs-fixer.dist.php
+/.php-cs-fixer.cache
+
+# Dependencies and build configuration
+/node_modules/
+/package.json
+/package-lock.json
+/composer.json
+/composer.lock

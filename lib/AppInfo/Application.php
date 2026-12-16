@@ -1,5 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
+/**
+ * @copyright Copyright (c) 2023 T-Systems International
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
 namespace OCA\NmcMarketing\AppInfo;
 
 use OCA\NmcMarketing\Listener\BeforeTemplateRenderedListener;
@@ -20,13 +28,23 @@ class Application extends App implements IBootstrap {
 	}
 
 	public function register(IRegistrationContext $context): void {
-		//Register the CSPListener and consent layer redirect brake
-		$context->registerEventListener(AddContentSecurityPolicyEvent::class, CSPListener::class);
-		$context->registerEventListener(BeforeLoginTemplateRenderedEvent::class, BeforeTemplateRenderedListener::class);
-		$context->registerEventListener(BeforeTemplateRenderedEvent::class, BeforeTemplateRenderedListener::class);
+		$context->registerEventListener(
+			AddContentSecurityPolicyEvent::class,
+			CSPListener::class
+		);
+
+		$context->registerEventListener(
+			BeforeLoginTemplateRenderedEvent::class,
+			BeforeTemplateRenderedListener::class
+		);
+
+		$context->registerEventListener(
+			BeforeTemplateRenderedEvent::class,
+			BeforeTemplateRenderedListener::class
+		);
 	}
 
 	public function boot(IBootContext $context): void {
-
+		// No additional boot-time initialization required.
 	}
 }

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 name: Node tests
 
 on:
@@ -7,52 +9,62 @@ on:
       - main
       - master
       - stable*
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: node-tests-${{ github.head_ref || github.run_id }}
+  group: node-tests-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   test:
     runs-on: ubuntu-latest
 
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ['22', '24']
+
     steps:
       - name: Checkout
-        uses: actions/checkout@c85c95e3d7251135ab7dc9ce3241c5835cc595a9 # v3.5.3
+        uses: actions/checkout@v6
 
-      - name: Read package.json node and npm engines version
-        uses: skjnldsv/read-package-engines-version-actions@8205673bab74a63eb9b8093402fd9e0e018663a1 # v2.2
-        id: versions
+      - name: Set up Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v6
         with:
-          fallbackNode: '^20'
-          fallbackNpm: '^9'
+          node-version: ${{ matrix.node-version }}
+          cache: npm
 
-      - name: Set up node ${{ steps.versions.outputs.nodeVersion }}
-        uses: actions/setup-node@e33196f7422957bea03ed53f6fbb155025ffc7b8 # v3.7.0
-        with:
-          node-version: ${{ steps.versions.outputs.nodeVersion }}
-
-      - name: Set up npm ${{ steps.versions.outputs.npmVersion }}
-        run: npm i -g npm@"${{ steps.versions.outputs.npmVersion }}"
-
-      - name: Install dependencies & build
+      - name: Display environment
         run: |
-          npm ci
-          npm run build --if-present
+          node --version
+          npm --version
 
-      - name: Test
-        run: npm run test --if-present
+      - name: Install dependencies
+        run: npm ci
 
-      - name: Test and process coverage
-        run: npm run test:coverage --if-present
-  
-      - name: Collect coverage
-        uses: codecov/codecov-action@eaaf4bedf32dbdc6b720b63067d99c4d77d6047d # v3.1.4
+      - name: Security audit
+        run: npm audit
+
+      - name: Run tests and generate coverage
+        run: npm run test:coverage
+
+      - name: Build JavaScript
+        run: npm run build
+
+      - name: Verify generated JavaScript
+        run: |
+          test -s js/consent.js
+          git diff --exit-code -- js/consent.js
+
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v7
         with:
-          files: ./coverage/lcov.info
+          name: coverage-node-${{ matrix.node-version }}
+          path: coverage/lcov.info
+          retention-days: 14
 
   summary:
     runs-on: ubuntu-latest
@@ -60,6 +72,8 @@ jobs:
     if: always()
 
     name: test-summary
+
     steps:
       - name: Summary status
-        run: if ${{ needs.test.result != 'success' && needs.test.result != 'skipped' }}; then exit 1; fi
+        if: ${{ needs.test.result != 'success' }}
+        run: exit 1

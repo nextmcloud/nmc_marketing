@@ -1,20 +1,30 @@
 <?xml version="1.0"?>
-<info xmlns:xsi= "http://www.w3.org/2001/XMLSchema-instance"
+<info xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
       xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
+
     <id>nmc_marketing</id>
     <name>NMC Marketing</name>
-	<summary>Marketing tracking aspects for MagentaCLOUD</summary>
-	<description>Scripting and CSP rulset to integrate Telekom standard consent and marketing tracking</description>
-    <version>33.0.1</version>
+    <summary>Consent management and marketing integration for MagentaCLOUD</summary>
+
+    <description>
+        Integrates Telekom consent management and marketing services,
+        provides the required content security policies and manages
+        the automatic browser-based OIDC login after a consent decision.
+    </description>
+
+    <version>35.0.0</version>
     <licence>agpl</licence>
+
     <author mail="bernd.rederlechner@t-systems.com">B. Rederlechner</author>
     <author mail="daniel.engelschalk@gitcom.cloud">D. Engelschalk</author>
     <author mail="mauro-efisio.mura@t-systems.com">M. Mura</author>
+
     <namespace>NmcMarketing</namespace>
     <category>customization</category>
+
     <bugs>https://github.com/nextmcloud/nmc_marketing/issues</bugs>
+
     <dependencies>
-        <nextcloud min-version="30" max-version="34"/>
+        <nextcloud min-version="32" max-version="35"/>
     </dependencies>
 </info>
-

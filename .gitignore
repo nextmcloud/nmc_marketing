@@ -1,11 +1,25 @@
-.idea
+# IDE
+.idea/
 *.iml
+.vscode/
+
+# Operating system
+.DS_Store
+
+# Dependencies
 /vendor/
+/node_modules/
+
+# Build artifacts
 /build/
-node_modules/
+
+# PHP CS Fixer
 /.php_cs.cache
 /.php-cs-fixer.cache
-/lib/Vendor
-tests/.phpunit.result.cache
-/vendor-bin/mozart/vendor
-.DS_Store
+
+# PHPUnit
+/.phpunit.cache/
+.phpunit.result.cache
+
+# Test coverage
+/coverage/

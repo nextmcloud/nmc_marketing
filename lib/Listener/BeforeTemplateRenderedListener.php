@@ -9,72 +9,184 @@ declare(strict_types=1);
  *
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
+
 namespace OCA\NmcMarketing\Listener;
 
 use OC\Security\CSP\ContentSecurityPolicyNonceManager;
+use OCA\NmcMarketing\AppInfo\Application;
+use OCP\AppFramework\Http\Events\BeforeLoginTemplateRenderedEvent;
+use OCP\AppFramework\Http\Events\BeforeTemplateRenderedEvent;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
+use OCP\Exceptions\AppConfigTypeConflictException;
+use OCP\IAppConfig;
 use OCP\IConfig;
 use OCP\IRequest;
+use OCP\Util;
+use Psr\Log\LoggerInterface;
 
+/**
+ * @implements IEventListener<BeforeTemplateRenderedEvent|BeforeLoginTemplateRenderedEvent>
+ */
 class BeforeTemplateRenderedListener implements IEventListener {
-	private IConfig $config;
-	private IRequest $request;
-	private ContentSecurityPolicyNonceManager $nonceManager;
-	private array $mobileUserAgents;
+	private const DEFAULT_MOBILE_USER_AGENTS = [
+		'Nextcloud-android',
+		'MagentaCLOUD-android',
+		'Magenta-android',
+		'Nextcloud-iOS',
+		'MagentaCLOUD-iOS',
+		'Nextcloud iOS',
+		'MagentaCLOUD iOS',
+		'Magenta-iOS',
+		'(Android)',
+		'(iOS)',
+	];
+
+	private bool $assetsLoaded = false;
 
 	public function __construct(
-		IConfig $config,
-		IRequest $request,
-		ContentSecurityPolicyNonceManager $nonceManager
+		private readonly IConfig $config,
+		private readonly IAppConfig $appConfig,
+		private readonly IRequest $request,
+		private readonly ContentSecurityPolicyNonceManager $nonceManager,
+		private readonly LoggerInterface $logger,
 	) {
-		$this->config = $config;
-		$this->request = $request;
-		$this->nonceManager = $nonceManager;
-		$this->mobileUserAgents = $config->getSystemValue('nmc_marketing.mobile_user_agents', [
-			'Nextcloud-android',
-			'MagentaCLOUD-android',
-			'Magenta-android',
-			'Nextcloud-iOS',
-			'MagentaCLOUD-iOS',
-			'Nextcloud iOS',
-			'MagentaCLOUD iOS',
-			'Magenta-iOS',
-			'(Android)',
-			'(iOS)',
-		]);
 	}
 
 	public function handle(Event $event): void {
-		$response = $event->getResponse();
-		$userAgent = $this->request->getHeader('USER_AGENT');
+		if (
+			!$event instanceof BeforeTemplateRenderedEvent
+			&& !$event instanceof BeforeLoginTemplateRenderedEvent
+		) {
+			return;
+		}
 
-		// no consent layer for mobile clients
-		if (!$this->isMobileUserAgent($userAgent)) {
-			$marketing_config = $this->config->getSystemValue("nmc_marketing");
-			$utagUrl = $marketing_config['url'];
+		if ($this->assetsLoaded) {
+			return;
+		}
 
-			// the marketing tooling is controlled by CSP, so save nonce is mandatory
-			$nonce = $this->nonceManager->getNonce();
+		$userAgent = (string)$this->request->getHeader('USER_AGENT');
 
-			// we want to invalidate script url remotely with cachebuster
-			$cacheBusterVal = $this->config->getAppValue('theming', 'cachebuster', '0');
+		// Do not inject browser marketing assets into mobile clients.
+		if ($this->isMobileUserAgent($userAgent)) {
+			return;
+		}
 
-			// add utag from external CDN
-			\OCP\Util::addHeader("script", [ 'nonce' => $nonce, 'src' => $utagUrl . '?nmcv=' . $cacheBusterVal], ''); // the empty text is needed to generate HTML5 valid tags
+		$this->assetsLoaded = true;
 
-			// add marketing tracking magic
-			\OCP\Util::addScript("nmc_marketing", "consent");
+		// Load the local consent integration even if the external
+		// marketing configuration is unavailable.
+		Util::addScript(Application::APP_ID, 'consent');
+
+		$marketingConfig = $this->config->getSystemValue(
+			Application::APP_ID,
+			[]
+		);
+
+		if (!is_array($marketingConfig)) {
+			$this->logger->warning(
+				'Invalid NMC marketing configuration',
+				['app' => Application::APP_ID]
+			);
+
+			return;
+		}
+
+		$utagUrl = $marketingConfig['url'] ?? null;
+
+		if (!$this->isValidScriptUrl($utagUrl)) {
+			$this->logger->warning(
+				'Missing or invalid NMC marketing script URL',
+				['app' => Application::APP_ID]
+			);
+
+			return;
+		}
+
+		$nonce = $this->nonceManager->getNonce();
+		$cacheBuster = $this->getCacheBuster();
+
+		$separator = str_contains($utagUrl, '?') ? '&' : '?';
+
+		$scriptUrl = $utagUrl
+			. $separator
+			. 'nmcv='
+			. rawurlencode($cacheBuster);
+
+		Util::addHeader(
+			'script',
+			[
+				'nonce' => $nonce,
+				'src' => $scriptUrl,
+			],
+			''
+		);
+	}
+
+	private function getCacheBuster(): string {
+		try {
+			return (string)$this->appConfig->getValueInt(
+				'theming',
+				'cachebuster',
+				0
+			);
+		} catch (AppConfigTypeConflictException) {
+			// Support instances where the cachebuster is still
+			// stored as a legacy string configuration value.
+			try {
+				return $this->appConfig->getValueString(
+					'theming',
+					'cachebuster',
+					'0'
+				);
+			} catch (AppConfigTypeConflictException) {
+				$this->logger->warning(
+					'Invalid theming cachebuster configuration',
+					['app' => Application::APP_ID]
+				);
+
+				return '0';
+			}
 		}
 	}
 
-	/**
-	 * Check whether request comes from a mobile client
-	 */
-	private function isMobileUserAgent(string $userAgent): bool {
+	private function isValidScriptUrl(mixed $url): bool {
+		if (
+			!is_string($url)
+			|| filter_var($url, FILTER_VALIDATE_URL) === false
+		) {
+			return false;
+		}
 
-		foreach ($this->mobileUserAgents as $mobileUserAgent) {
-			if (str_contains($userAgent, $mobileUserAgent)) {
+		$parts = parse_url($url);
+
+		if (!is_array($parts)) {
+			return false;
+		}
+
+		return strtolower($parts['scheme'] ?? '') === 'https'
+			&& !empty($parts['host'])
+			&& !isset($parts['user'])
+			&& !isset($parts['pass'])
+			&& !isset($parts['fragment']);
+	}
+
+	private function isMobileUserAgent(string $userAgent): bool {
+		$mobileUserAgents = $this->config->getSystemValue(
+			'nmc_marketing.mobile_user_agents',
+			self::DEFAULT_MOBILE_USER_AGENTS
+		);
+
+		if (!is_array($mobileUserAgents)) {
+			$mobileUserAgents = self::DEFAULT_MOBILE_USER_AGENTS;
+		}
+
+		foreach ($mobileUserAgents as $mobileUserAgent) {
+			if (
+				is_string($mobileUserAgent)
+				&& $mobileUserAgent !== ''
+				&& str_contains($userAgent, $mobileUserAgent)
+			) {
 				return true;
 			}
 		}

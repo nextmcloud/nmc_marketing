@@ -1,42 +1,44 @@
 {
-  "name": "nextmcloud/nmctheme",
-  "description": "MagentaCLOUD theme for NC25 ff.",
+  "name": "nextmcloud/nmc_marketing",
+  "description": "MagentaCLOUD consent management and marketing integration for Nextcloud",
   "type": "project",
-  "license": "AGPL3",
+  "license": "AGPL-3.0-or-later",
   "authors": [
     {
-        "name": "B. Rederlechner",
-        "email": "bernd.rederlechner@t-systems.com"
+      "name": "B. Rederlechner",
+      "email": "bernd.rederlechner@t-systems.com"
+    },
+    {
+      "name": "M. Mura",
+      "email": "mauro-efisio.mura@t-systems.com"
     }
   ],
   "require": {
-    "php": "^8.0"
+    "php": "^8.3"
   },
   "require-dev": {
-    "roave/security-advisories": "dev-master",
-    "nextcloud/coding-standard": "^1.0.0",
-    "psalm/phar": "^5.4",
-    "phpunit/phpunit": "^9.5",
-    "ext-mbstring": "*",
-    "nextcloud/ocp": "dev-master"
+    "nextcloud/coding-standard": "^1.5",
+    "phpunit/phpunit": "^12.5",
+    "psr/log": "^3.0",
+    "psr/event-dispatcher": "^1.0"
   },
   "config": {
     "optimize-autoloader": true,
-    "classmap-authoritative": true,
+    "sort-packages": true,
     "platform": {
-        "php": "8.0"
+      "php": "8.3.0"
     }
   },
   "scripts": {
-    "lint": "find . -name \\*.php -not -path './vendor/*' -print0 | xargs -0 -n1 php -l",
+    "lint": "find lib tests -name '*.php' -print0 | xargs -0 -r -n1 php -l",
     "cs:check": "php-cs-fixer fix --dry-run --diff",
     "cs:fix": "php-cs-fixer fix",
-    "psalm": "psalm.phar",
-    "test:unit": "phpunit -c tests/phpunit.xml"
+    "test:unit": "phpunit -c phpunit.xml"
   },
   "autoload-dev": {
     "psr-4": {
-        "OCP\\": "vendor/nextcloud/ocp/OCP"
+      "OCA\\NmcMarketing\\": "lib/",
+      "OCA\\NmcMarketing\\Tests\\": "tests/"
     }
   }
 }
